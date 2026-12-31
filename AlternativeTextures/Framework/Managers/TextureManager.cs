@@ -5,7 +5,6 @@ using StardewModdingAPI;
 using StardewValley;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace AlternativeTextures.Framework.Managers
@@ -16,9 +15,8 @@ namespace AlternativeTextures.Framework.Managers
 
         private IMonitor _monitor;
         private IModHelper _helper;
-        private List<AlternativeTextureModel> _alternativeTextures;
+        private readonly OrderedTextureRegistry<AlternativeTextureModel> _registry;
         private List<string> _textureNames;
-        private HashSet<string> _textureIdsInsensitive;
         private Dictionary<string, Texture2D> _tokenToTextures;
         private Dictionary<string, TokenModel> _tokenToModel;
 
@@ -28,9 +26,8 @@ namespace AlternativeTextures.Framework.Managers
         {
             _monitor = monitor;
             _helper = helper;
-            _alternativeTextures = new List<AlternativeTextureModel>();
+            _registry = new OrderedTextureRegistry<AlternativeTextureModel>();
             _textureNames = new List<string>();
-            _textureIdsInsensitive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _tokenToTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
             _tokenToModel = new Dictionary<string, TokenModel>(StringComparer.OrdinalIgnoreCase);
 
@@ -45,16 +42,7 @@ namespace AlternativeTextures.Framework.Managers
 
         public void AddAlternativeTexture(AlternativeTextureModel model)
         {
-            if (_alternativeTextures.Any(t => t.GetId() == model.GetId()))
-            {
-                var replacementIndex = _alternativeTextures.IndexOf(_alternativeTextures.First(t => t.GetId() == model.GetId()));
-                _alternativeTextures[replacementIndex] = model;
-            }
-            else
-            {
-                _alternativeTextures.Add(model);
-                _textureIdsInsensitive.Add(model.GetId());
-            }
+            _registry.Add(model, model.GetId(), model.GetNameWithSeason(), model.IsUsingItemId());
 
             RegisterTokens(model);
         }
@@ -77,12 +65,12 @@ namespace AlternativeTextures.Framework.Managers
 
         public List<AlternativeTextureModel> GetAllTextures()
         {
-            return _alternativeTextures;
+            return _registry.Snapshot();
         }
 
         public List<string> GetValidTextureNames()
         {
-            return _alternativeTextures.Select(t => t.GetId()).ToList();
+            return _registry.SnapshotIds();
         }
 
         public List<string> GetValidTextureNamesWithSeason()
@@ -92,47 +80,31 @@ namespace AlternativeTextures.Framework.Managers
 
         public bool DoesObjectHaveAlternativeTexture(string objectName, bool isItemId = false)
         {
-            return _alternativeTextures.Any(t => t.IsUsingItemId() == isItemId && String.Equals(t.GetNameWithSeason(), objectName, StringComparison.OrdinalIgnoreCase));
+            return _registry.HasName(objectName, isItemId);
         }
 
         public bool DoesObjectHaveAlternativeTextureById(string objectId)
         {
-            return _textureIdsInsensitive.Contains(objectId);
+            return _registry.HasId(objectId);
         }
 
         public AlternativeTextureModel GetRandomTextureModel(string objectName)
         {
-            if (!DoesObjectHaveAlternativeTexture(objectName))
-            {
-                return null;
-            }
-
-            var validTextures = _alternativeTextures.Where(t => String.Equals(t.GetNameWithSeason(), objectName, StringComparison.OrdinalIgnoreCase)).ToList();
-            return validTextures[Game1.random.Next(validTextures.Count())];
+            return _registry.RandomByName(objectName, Game1.random);
         }
 
         public AlternativeTextureModel GetSpecificTextureModel(string textureId)
         {
-            if (!DoesObjectHaveAlternativeTextureById(textureId))
-            {
-                return null;
-            }
-
-            return _alternativeTextures.First(t => String.Equals(t.GetId(), textureId, StringComparison.OrdinalIgnoreCase));
+            return _registry.Find(textureId);
         }
 
         public List<AlternativeTextureModel> GetAvailableTextureModels(string modelName, Season season)
         {
             string modelNameWithSeason = string.Concat(modelName, "_", season);
 
-            if (!DoesObjectHaveAlternativeTexture(modelName) && !DoesObjectHaveAlternativeTexture(modelNameWithSeason))
-            {
-                return new List<AlternativeTextureModel>();
-            }
-
-            var seasonalTextures = _alternativeTextures.Where(t => t.IsUsingItemId() is false && string.Equals(t.GetNameWithSeason(), modelNameWithSeason, StringComparison.OrdinalIgnoreCase)).ToList();
-            seasonalTextures.AddRange(_alternativeTextures.Where(t => t.IsUsingItemId() is false && !seasonalTextures.Any(s => s.GetId() == t.GetId()) && string.Equals(t.GetNameWithSeason(), modelName, StringComparison.OrdinalIgnoreCase)));
-            return seasonalTextures;
+            var result = new List<AlternativeTextureModel>();
+            _registry.AppendAvailable(result, modelName, modelNameWithSeason, usesItemId: false);
+            return result;
         }
 
         public List<AlternativeTextureModel> GetAvailableTextureModels(string itemId, string modelName, Season season)
@@ -140,14 +112,8 @@ namespace AlternativeTextures.Framework.Managers
             List<AlternativeTextureModel> textureModels = GetAvailableTextureModels(modelName, season);
 
             string itemIdWithSeason = string.Concat(itemId, "_", season);
-            if (!DoesObjectHaveAlternativeTexture(itemId, isItemId: true) && !DoesObjectHaveAlternativeTexture(itemIdWithSeason, isItemId: true))
-            {
-                return textureModels;
-            }
-
-            var seasonalTextures = _alternativeTextures.Where(t => t.IsUsingItemId() && string.Equals(t.GetNameWithSeason(), itemIdWithSeason, StringComparison.OrdinalIgnoreCase)).ToList();
-            seasonalTextures.AddRange(_alternativeTextures.Where(t => t.IsUsingItemId() && !seasonalTextures.Any(s => s.GetId() == t.GetId()) && string.Equals(t.GetNameWithSeason(), itemId, StringComparison.OrdinalIgnoreCase)));
-            return textureModels.Concat(seasonalTextures).ToList();
+            _registry.AppendAvailable(textureModels, itemId, itemIdWithSeason, usesItemId: true);
+            return textureModels;
         }
 
         public int GetVariationFromToken(string token)
@@ -197,8 +163,14 @@ namespace AlternativeTextures.Framework.Managers
                 return;
             }
 
-            var replacementIndex = _alternativeTextures.IndexOf(_tokenToModel[token].AlternativeTexture);
-            _alternativeTextures[replacementIndex].Textures[_tokenToModel[token].Variation] = texture;
+            var tokenModel = _tokenToModel[token];
+            var model = tokenModel.AlternativeTexture;
+            if (!_registry.IsCurrent(model, model.GetId()))
+            {
+                _monitor.LogOnce($"Ignoring stale Alternative Textures token after model replacement: {token}", LogLevel.Warn);
+                return;
+            }
+            model.Textures[tokenModel.Variation] = texture;
         }
     }
 }
