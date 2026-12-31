@@ -21,6 +21,7 @@ internal static class Program
     {
         RegistryTests.Run();
         RenderLookupTests.Run();
+        AnimationStateTests.Run();
         string root = Path.Combine(Path.GetTempPath(), "at-path-tests-" + Guid.NewGuid());
         try
         {

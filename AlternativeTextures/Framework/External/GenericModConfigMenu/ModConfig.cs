@@ -9,6 +9,7 @@ namespace AlternativeTextures.Framework.External.GenericModConfigMenu
     {
         public bool OutputTextureDataToLog { get; set; }
         public bool EnableOptimizedRenderResolution { get; set; } = true;
+        public bool EnableTypedAnimationState { get; set; } = true;
         public bool UseRandomTexturesWhenSpawningArtifactSpots { get; set; } = true;
         public bool UseRandomTexturesWhenPlacingFlooring { get; set; } = false;
         public bool UseRandomTexturesWhenPlacingFruitTree { get; set; } = true;

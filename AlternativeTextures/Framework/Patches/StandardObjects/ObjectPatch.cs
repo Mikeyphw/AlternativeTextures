@@ -32,6 +32,21 @@ namespace AlternativeTextures.Framework.Patches.StandardObjects
 
             harmony.Patch(AccessTools.Constructor(_object, new[] { typeof(string), typeof(int), typeof(bool), typeof(int), typeof(int) }), postfix: new HarmonyMethod(GetType(), nameof(ObjectPostfix)));
 
+            // Flush pending elapsed progress before the native item-copy path copies modData.
+            try
+            {
+                var copy = AccessTools.Method(typeof(Item), nameof(Item.getOne), Type.EmptyTypes);
+                if (copy is null || copy.IsAbstract)
+                    throw new InvalidOperationException("Item.getOne is unavailable");
+                harmony.Patch(copy, prefix: new HarmonyMethod(GetType(), nameof(GetOnePrefix)));
+                AnimationRuntime.CopyHookReady = true;
+            }
+            catch (Exception ex)
+            {
+                AnimationRuntime.CopyHookReady = false;
+                _monitor.Log($"Typed animation disabled: item copy hook unavailable: {ex.Message}", LogLevel.Warn);
+            }
+
             if (PatchTemplate.IsDGAUsed())
             {
                 try
@@ -53,6 +68,11 @@ namespace AlternativeTextures.Framework.Patches.StandardObjects
                     _monitor.Log($"Patch for DGA failed in {this.GetType().Name}: {ex}", LogLevel.Trace);
                 }
             }
+        }
+
+        private static void GetOnePrefix(Item __instance)
+        {
+            AnimationRuntime.FlushOne(__instance.modData);
         }
 
         internal static bool DrawPrefix(Object __instance, SpriteBatch spriteBatch, int x, int y, float alpha = 1f)
@@ -82,38 +102,46 @@ namespace AlternativeTextures.Framework.Patches.StandardObjects
                 // Override xTileOffset if AlternativeTextureModel has an animation
                 if (textureModel.HasAnimation(textureVariation))
                 {
-                    if (!__instance.modData.ContainsKey("AlternativeTextureCurrentFrame") || !__instance.modData.ContainsKey("AlternativeTextureFrameIndex") || !__instance.modData.ContainsKey("AlternativeTextureFrameDuration") || !__instance.modData.ContainsKey("AlternativeTextureElapsedDuration"))
+                    if (AnimationRuntime.TryAdvance(__instance.modData, textureModel, textureVariation,
+                        machineAware: true, machineActive: __instance.MinutesUntilReady > 0, out int typedFrame))
                     {
-                        __instance.modData["AlternativeTextureCurrentFrame"] = "0";
-                        __instance.modData["AlternativeTextureFrameIndex"] = "0";
-                        __instance.modData["AlternativeTextureFrameDuration"] = textureModel.GetAnimationDataAtIndex(textureVariation, 0).Duration.ToString();// Animation.ElementAt(0).Duration.ToString();
-                        __instance.modData["AlternativeTextureElapsedDuration"] = "0";
-                    }
-
-                    var currentFrame = Int32.Parse(__instance.modData["AlternativeTextureCurrentFrame"]);
-                    var frameIndex = Int32.Parse(__instance.modData["AlternativeTextureFrameIndex"]);
-                    var frameDuration = Int32.Parse(__instance.modData["AlternativeTextureFrameDuration"]);
-                    var elapsedDuration = Int32.Parse(__instance.modData["AlternativeTextureElapsedDuration"]);
-
-                    bool isMachineActive = __instance.MinutesUntilReady > 0;
-                    if (elapsedDuration >= frameDuration || textureModel.IsFrameValid(textureVariation, currentFrame, isMachineActive) is false)
-                    {
-                        frameIndex = textureModel.GetNextValidFrameFromIndex(textureVariation, frameIndex, isMachineActive);
-
-                        var animationData = textureModel.GetAnimationDataAtIndex(textureVariation, frameIndex);
-                        currentFrame = animationData.Frame;
-
-                        __instance.modData["AlternativeTextureCurrentFrame"] = currentFrame.ToString();
-                        __instance.modData["AlternativeTextureFrameIndex"] = frameIndex.ToString();
-                        __instance.modData["AlternativeTextureFrameDuration"] = animationData.Duration.ToString();
-                        __instance.modData["AlternativeTextureElapsedDuration"] = "0";
+                        xTileOffset = typedFrame;
                     }
                     else
                     {
-                        __instance.modData["AlternativeTextureElapsedDuration"] = (elapsedDuration + Game1.currentGameTime.ElapsedGameTime.Milliseconds).ToString();
-                    }
+                        if (!__instance.modData.ContainsKey("AlternativeTextureCurrentFrame") || !__instance.modData.ContainsKey("AlternativeTextureFrameIndex") || !__instance.modData.ContainsKey("AlternativeTextureFrameDuration") || !__instance.modData.ContainsKey("AlternativeTextureElapsedDuration"))
+                        {
+                            __instance.modData["AlternativeTextureCurrentFrame"] = "0";
+                            __instance.modData["AlternativeTextureFrameIndex"] = "0";
+                            __instance.modData["AlternativeTextureFrameDuration"] = textureModel.GetAnimationDataAtIndex(textureVariation, 0).Duration.ToString();// Animation.ElementAt(0).Duration.ToString();
+                            __instance.modData["AlternativeTextureElapsedDuration"] = "0";
+                        }
 
-                    xTileOffset = currentFrame;
+                        var currentFrame = Int32.Parse(__instance.modData["AlternativeTextureCurrentFrame"]);
+                        var frameIndex = Int32.Parse(__instance.modData["AlternativeTextureFrameIndex"]);
+                        var frameDuration = Int32.Parse(__instance.modData["AlternativeTextureFrameDuration"]);
+                        var elapsedDuration = Int32.Parse(__instance.modData["AlternativeTextureElapsedDuration"]);
+
+                        bool isMachineActive = __instance.MinutesUntilReady > 0;
+                        if (elapsedDuration >= frameDuration || textureModel.IsFrameValid(textureVariation, currentFrame, isMachineActive) is false)
+                        {
+                            frameIndex = textureModel.GetNextValidFrameFromIndex(textureVariation, frameIndex, isMachineActive);
+
+                            var animationData = textureModel.GetAnimationDataAtIndex(textureVariation, frameIndex);
+                            currentFrame = animationData.Frame;
+
+                            __instance.modData["AlternativeTextureCurrentFrame"] = currentFrame.ToString();
+                            __instance.modData["AlternativeTextureFrameIndex"] = frameIndex.ToString();
+                            __instance.modData["AlternativeTextureFrameDuration"] = animationData.Duration.ToString();
+                            __instance.modData["AlternativeTextureElapsedDuration"] = "0";
+                        }
+                        else
+                        {
+                            __instance.modData["AlternativeTextureElapsedDuration"] = (elapsedDuration + Game1.currentGameTime.ElapsedGameTime.Milliseconds).ToString();
+                        }
+
+                        xTileOffset = currentFrame;
+                    }
                 }
                 xTileOffset *= textureModel.TextureWidth;
 

@@ -172,6 +172,10 @@ namespace AlternativeTextures
             // Hook into GameLoop events
             helper.Events.GameLoop.GameLaunched += this.OnGameLaunched;
             helper.Events.GameLoop.SaveLoaded += this.OnSaveLoaded;
+            helper.Events.GameLoop.Saving += (_, _) => AnimationRuntime.FlushAll();
+            helper.Events.GameLoop.DayEnding += (_, _) => AnimationRuntime.FlushAll();
+            helper.Events.GameLoop.ReturnedToTitle += (_, _) => AnimationRuntime.Clear();
+            helper.Events.GameLoop.UpdateTicked += (_, _) => AnimationRuntime.CheckMode();
 
             // Hook into Input events
             helper.Events.Input.ButtonsChanged += OnButtonChanged;
@@ -186,6 +190,7 @@ namespace AlternativeTextures
 
             // Hook into Multiplayer events
             helper.Events.Multiplayer.ModMessageReceived += OnModMessageReceived;
+            helper.Events.Multiplayer.PeerConnected += (_, _) => AnimationRuntime.FlushAndClear();
         }
 
         private void OnModMessageReceived(object sender, ModMessageReceivedEventArgs e)
@@ -960,6 +965,7 @@ namespace AlternativeTextures
 
         private void OnSaveLoaded(object sender, SaveLoadedEventArgs e)
         {
+            AnimationRuntime.Clear();
             // Backwards compatibility logic
             if (!Game1.player.modData.ContainsKey(TOOL_CONVERSION_COMPATIBILITY_OLD_PAINT_BUCKET))
             {
@@ -983,6 +989,7 @@ namespace AlternativeTextures
 
         private void LoadContentPacks()
         {
+            AnimationRuntime.FlushAndClear();
             Stopwatch collectiveLoadingStopwatch = Stopwatch.StartNew();
 
             // Load owned content packs

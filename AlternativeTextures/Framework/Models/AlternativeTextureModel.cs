@@ -106,10 +106,10 @@ namespace AlternativeTextures.Framework.Models
 
         public List<AnimationModel> GetAnimationData(int variation)
         {
-            var manualVariation = ManualVariations.FirstOrDefault(v => v.Id == variation && v.HasAnimation());
-            if (manualVariation != null)
+            foreach (var manualVariation in ManualVariations)
             {
-                return manualVariation.Animation;
+                if (manualVariation.Id == variation && manualVariation.HasAnimation())
+                    return manualVariation.Animation;
             }
 
             return Animation;
@@ -201,7 +201,14 @@ namespace AlternativeTextures.Framework.Models
 
         public bool HasAnimation(int variation)
         {
-            return Animation.Count() > 0 || ManualVariations.Any(v => v.Id == variation && v.HasAnimation());
+            if (Animation.Count > 0)
+                return true;
+            foreach (var manualVariation in ManualVariations)
+            {
+                if (manualVariation.Id == variation && manualVariation.HasAnimation())
+                    return true;
+            }
+            return false;
         }
 
         public bool HasTint(int variation)

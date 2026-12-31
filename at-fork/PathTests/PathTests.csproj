@@ -9,5 +9,8 @@
     <Compile Include="../../AlternativeTextures/Framework/Managers/RenderLookupCache.cs" Link="RenderLookupCache.cs" />
     <Compile Include="../../AlternativeTextures/Framework/External/GenericModConfigMenu/ModConfig.cs" Link="ModConfig.cs" />
     <Compile Include="../../AlternativeTextures/Framework/Models/DisabledTextureModel.cs" Link="DisabledTextureModel.cs" />
+    <Compile Include="../../AlternativeTextures/Framework/Utilities/TypedAnimationStore.cs" Link="TypedAnimationStore.cs" />
+    <Compile Include="../../AlternativeTextures/Framework/Models/AnimationModel.cs" Link="AnimationModel.cs" />
+    <Compile Include="../../AlternativeTextures/Framework/Enums/FrameType.cs" Link="FrameType.cs" />
   </ItemGroup>
 </Project>
