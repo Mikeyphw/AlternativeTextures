@@ -52,6 +52,9 @@ namespace AlternativeTextures.Framework.Interfaces.API
 
             model.Owner = owner;
 
+            var optimizedLoading = AlternativeTextures.modConfig?.EnableOptimizedTextureLoading != false;
+            var loadScope = new TextureLoadScope();
+            bool keywordsPrepared = false;
             var seasons = model.Seasons;
             for (int s = 0; s < 4; s++)
             {
@@ -66,13 +69,26 @@ namespace AlternativeTextures.Framework.Interfaces.API
                 // Override Grass Alternative Texture pack ItemNames to always be Grass, in order to be compatible with translations 
                 textureModel.ItemName = textureModel.GetTextureType() == "Grass" ? "Grass" : textureModel.ItemName;
 
-                // Add the UniqueId to the top-level Keywords
-                textureModel.Keywords.Add(model.Owner);
-
-                // Add the top-level Keywords to any ManualVariations.Keywords
-                foreach (var variation in textureModel.ManualVariations)
+                if (!optimizedLoading || !keywordsPrepared)
                 {
-                    variation.Keywords.AddRange(textureModel.Keywords);
+                    if (optimizedLoading)
+                    {
+                        TextureLoadPlan.AppendDistinct(textureModel.Keywords, new[] { model.Owner });
+                        foreach (var variation in textureModel.ManualVariations)
+                            TextureLoadPlan.AppendDistinct(variation.Keywords, textureModel.Keywords);
+                    }
+                    else
+                    {
+                        // Add the UniqueId to the top-level Keywords
+                        textureModel.Keywords.Add(model.Owner);
+
+                        // Add the top-level Keywords to any ManualVariations.Keywords
+                        foreach (var variation in textureModel.ManualVariations)
+                        {
+                            variation.Keywords.AddRange(textureModel.Keywords);
+                        }
+                    }
+                    keywordsPrepared = true;
                 }
 
                 // Set the season (if any)
@@ -82,57 +98,66 @@ namespace AlternativeTextures.Framework.Interfaces.API
                 textureModel.ModelName = String.IsNullOrEmpty(textureModel.Season) ? String.Concat(textureModel.GetTextureType(), "_", textureModel.ItemName) : String.Concat(textureModel.GetTextureType(), "_", textureModel.ItemName, "_", textureModel.Season);
                 textureModel.TextureId = String.Concat(textureModel.Owner, ".", textureModel.ModelName);
 
-                // Verify we are given a singular texture, if not then stitch them all together
-                if (textures.Count() > 1)
+                if (!optimizedLoading || !loadScope.IsPrepared)
                 {
-                    if (textureModel.IsDecoration())
+                    // Verify we are given a singular texture, if not then stitch them all together
+                    if (textures.Count() > 1)
                     {
-                        _framework.Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {textureModel.TextureId}: Split textures (texture_1.png, texture_2.png, etc.) are not allowed for Decoration types (wallpapers / floors)!", LogLevel.Warn);
-                        continue;
-                    }
+                        if (textureModel.IsDecoration())
+                        {
+                            _framework.Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {textureModel.TextureId}: Split textures (texture_1.png, texture_2.png, etc.) are not allowed for Decoration types (wallpapers / floors)!", LogLevel.Warn);
+                            continue;
+                        }
 
-                    // Load in the first texture_#.png to get its dimensions for creating stitchedTexture
-                    int maxVariationsPerTexture = AlternativeTextureModel.MAX_TEXTURE_HEIGHT / textureModel.TextureHeight;
+                        // Load in the first texture_#.png to get its dimensions for creating stitchedTexture
+                        int maxVariationsPerTexture = AlternativeTextureModel.MAX_TEXTURE_HEIGHT / textureModel.TextureHeight;
 
-                    int variation = 0;
-                    foreach (var splitTexture in textures)
-                    {
-                        textureModel.Textures[variation] = splitTexture;
+                        int variation = 0;
+                        foreach (var splitTexture in textures)
+                        {
+                            textureModel.Textures[variation] = splitTexture;
 
-                        variation++;
-                    }
+                            variation++;
+                        }
 
-                    textureModel.TileSheetPath = String.Empty;
-                }
-                else
-                {
-                    // Load in the single vertical texture
-                    textureModel.TileSheetPath = String.Empty;
-                    Texture2D singularTexture = textures.First();
-                    if (singularTexture.Height >= AlternativeTextureModel.MAX_TEXTURE_HEIGHT)
-                    {
-                        _framework.Monitor.Log($"Unable to add alternative texture for {textureModel.Owner}: The texture {textureModel.TextureId} has a height larger than 16384!\nPlease split it into individual textures (e.g. texture_0.png, texture_1.png, etc.) to resolve this issue.", LogLevel.Warn);
-                        continue;
+                        textureModel.TileSheetPath = String.Empty;
                     }
-                    else if (textureModel.IsDecoration() && singularTexture.Width < 256)
+                    else
                     {
-                        _framework.Monitor.Log($"Unable to add alternative texture for {textureModel.ItemName} from {textureModel.TextureId}: The required image width is 256 for Decoration types (wallpapers / floors). Please correct the image's width manually.", LogLevel.Warn);
-                        continue;
-                    }
-                    else if (textureModel.IsDecoration())
-                    {
-                        if (singularTexture.Width < 256)
+                        // Load in the single vertical texture
+                        textureModel.TileSheetPath = String.Empty;
+                        Texture2D singularTexture = textures.First();
+                        if (singularTexture.Height >= AlternativeTextureModel.MAX_TEXTURE_HEIGHT)
+                        {
+                            _framework.Monitor.Log($"Unable to add alternative texture for {textureModel.Owner}: The texture {textureModel.TextureId} has a height larger than 16384!\nPlease split it into individual textures (e.g. texture_0.png, texture_1.png, etc.) to resolve this issue.", LogLevel.Warn);
+                            continue;
+                        }
+                        else if (textureModel.IsDecoration() && singularTexture.Width < 256)
                         {
                             _framework.Monitor.Log($"Unable to add alternative texture for {textureModel.ItemName} from {textureModel.TextureId}: The required image width is 256 for Decoration types (wallpapers / floors). Please correct the image's width manually.", LogLevel.Warn);
                             continue;
                         }
+                        else if (textureModel.IsDecoration())
+                        {
+                            if (singularTexture.Width < 256)
+                            {
+                                _framework.Monitor.Log($"Unable to add alternative texture for {textureModel.ItemName} from {textureModel.TextureId}: The required image width is 256 for Decoration types (wallpapers / floors). Please correct the image's width manually.", LogLevel.Warn);
+                                continue;
+                            }
 
-                        textureModel.Textures[0] = singularTexture;
+                            textureModel.Textures[0] = singularTexture;
+                        }
+                        else if (!_framework.SplitVerticalTexturesToModel(textureModel, textureModel.TextureId, singularTexture))
+                        {
+                            continue;
+                        }
                     }
-                    else if (!_framework.SplitVerticalTexturesToModel(textureModel, textureModel.TextureId, singularTexture))
-                    {
-                        continue;
-                    }
+                    loadScope.Complete(textureModel.TileSheetPath);
+                }
+                else
+                {
+                    // ShallowCopy shares the texture dictionary; only the scalar path needs copying.
+                    textureModel.TileSheetPath = loadScope.TileSheetPath;
                 }
 
                 // Track the texture model
