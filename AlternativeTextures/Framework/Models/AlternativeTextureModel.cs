@@ -146,7 +146,7 @@ namespace AlternativeTextures.Framework.Models
 
         public Texture2D GetTexture(int variation)
         {
-            var texture = Textures.ContainsKey(variation) ? Textures[variation] : Textures[0];
+            var texture = Textures.TryGetValue(variation, out var selectedTexture) ? selectedTexture : Textures[0];
             if (texture.IsDisposed)
             {
                 AlternativeTextures.monitor.LogOnce($"Error drawing the texture {TextureId}: It was incorrectly disposed!", StardewModdingAPI.LogLevel.Warn);
