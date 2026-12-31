@@ -7,7 +7,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "AlternativeTextures"
-VERSION = ET.parse(SOURCE / "AlternativeTextures.csproj").findtext(".//Version") + "-at.2"
+VERSION = ET.parse(SOURCE / "AlternativeTextures.csproj").findtext(".//Version") + "-at.3"
 
 def package(output):
     output.mkdir(parents=True, exist_ok=True)

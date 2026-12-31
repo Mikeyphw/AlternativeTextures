@@ -73,7 +73,7 @@ namespace AlternativeTextures.Framework.Patches.Entities
                 return yOffset;
             }
 
-            var textureVariation = Int32.Parse(horse.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
+            var textureVariation = AlternativeTextures.textureManager.ParseRenderVariation(horse.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
             if (textureVariation == -1 || AlternativeTextures.modConfig.IsTextureVariationDisabled(textureModel.GetId(), textureVariation))
             {
                 return yOffset;
@@ -95,7 +95,7 @@ namespace AlternativeTextures.Framework.Patches.Entities
                 return;
             }
 
-            var textureVariation = Int32.Parse(horse.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
+            var textureVariation = AlternativeTextures.textureManager.ParseRenderVariation(horse.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
             if (textureVariation == -1 || AlternativeTextures.modConfig.IsTextureVariationDisabled(textureModel.GetId(), textureVariation))
             {
                 return;
@@ -109,15 +109,15 @@ namespace AlternativeTextures.Framework.Patches.Entities
         [HarmonyBefore(new string[] { "Goldenrevolver.HorseOverhaul" })]
         private static void DrawPostfix(Horse __instance, SpriteBatch b)
         {
-            if (__instance.modData.ContainsKey(ModDataKeys.ALTERNATIVE_TEXTURE_NAME))
+            if (__instance.modData.TryGetValue(ModDataKeys.ALTERNATIVE_TEXTURE_NAME, out string atTextureName))
             {
-                var textureModel = AlternativeTextures.textureManager.GetSpecificTextureModel(__instance.modData[ModDataKeys.ALTERNATIVE_TEXTURE_NAME]);
+                var textureModel = AlternativeTextures.textureManager.GetSpecificTextureModel(atTextureName);
                 if (textureModel is null)
                 {
                     return;
                 }
 
-                var textureVariation = Int32.Parse(__instance.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
+                var textureVariation = AlternativeTextures.textureManager.ParseRenderVariation(__instance.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
                 if (textureVariation == -1 || AlternativeTextures.modConfig.IsTextureVariationDisabled(textureModel.GetId(), textureVariation))
                 {
                     return;

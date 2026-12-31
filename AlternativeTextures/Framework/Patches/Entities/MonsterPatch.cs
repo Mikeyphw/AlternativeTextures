@@ -35,7 +35,7 @@ namespace AlternativeTextures.Framework.Patches.Entities
                 return;
             }
 
-            var textureVariation = Int32.Parse(monster.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
+            var textureVariation = AlternativeTextures.textureManager.ParseRenderVariation(monster.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
             if (textureVariation == -1 || AlternativeTextures.modConfig.IsTextureVariationDisabled(textureModel.GetId(), textureVariation))
             {
                 monster.Sprite.loadedTexture = String.Empty;
@@ -99,7 +99,7 @@ namespace AlternativeTextures.Framework.Patches.Entities
                 return;
             }
 
-            var textureVariation = Int32.Parse(__instance.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
+            var textureVariation = AlternativeTextures.textureManager.ParseRenderVariation(__instance.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
             if (textureVariation == -1 || AlternativeTextures.modConfig.IsTextureVariationDisabled(textureModel.GetId(), textureVariation))
             {
                 __instance.Sprite.loadedTexture = String.Empty;

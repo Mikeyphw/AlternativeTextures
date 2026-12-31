@@ -6,5 +6,8 @@
   <ItemGroup>
     <Compile Include="../../AlternativeTextures/Framework/Utilities/ContentPackPathIndex.cs" Link="ContentPackPathIndex.cs" />
     <Compile Include="../../AlternativeTextures/Framework/Managers/OrderedTextureRegistry.cs" Link="OrderedTextureRegistry.cs" />
+    <Compile Include="../../AlternativeTextures/Framework/Managers/RenderLookupCache.cs" Link="RenderLookupCache.cs" />
+    <Compile Include="../../AlternativeTextures/Framework/External/GenericModConfigMenu/ModConfig.cs" Link="ModConfig.cs" />
+    <Compile Include="../../AlternativeTextures/Framework/Models/DisabledTextureModel.cs" Link="DisabledTextureModel.cs" />
   </ItemGroup>
 </Project>

@@ -47,15 +47,15 @@ namespace AlternativeTextures.Framework.Patches.StandardObjects
         private static bool DrawPrefix(Crop __instance, Vector2 ___origin, Vector2 ___drawPosition, Rectangle ___sourceRect, Rectangle ___coloredSourceRect, float ___coloredLayerDepth, Vector2 ___smallestTileSizeOrigin, float ___layerDepth, SpriteBatch b, Vector2 tileLocation, Color toTint, float rotation)
         {
 
-            if (Game1.currentLocation.terrainFeatures.TryGetValue(tileLocation, out TerrainFeature hoeDirt) && hoeDirt is HoeDirt && hoeDirt.modData.ContainsKey(ModDataKeys.ALTERNATIVE_TEXTURE_NAME))
+            if (Game1.currentLocation.terrainFeatures.TryGetValue(tileLocation, out TerrainFeature hoeDirt) && hoeDirt is HoeDirt && hoeDirt.modData.TryGetValue(ModDataKeys.ALTERNATIVE_TEXTURE_NAME, out string atTextureName))
             {
-                var textureModel = AlternativeTextures.textureManager.GetSpecificTextureModel(hoeDirt.modData[ModDataKeys.ALTERNATIVE_TEXTURE_NAME]);
+                var textureModel = AlternativeTextures.textureManager.GetSpecificTextureModel(atTextureName);
                 if (textureModel is null)
                 {
                     return true;
                 }
 
-                var textureVariation = Int32.Parse(hoeDirt.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
+                var textureVariation = AlternativeTextures.textureManager.ParseRenderVariation(hoeDirt.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
                 if (__instance.dead.Value || textureVariation == -1 || AlternativeTextures.modConfig.IsTextureVariationDisabled(textureModel.GetId(), textureVariation))
                 {
                     return true;
@@ -113,15 +113,15 @@ namespace AlternativeTextures.Framework.Patches.StandardObjects
             }
 
             var hoeDirt = gardenPot.hoeDirt.Value;
-            if (hoeDirt != null && hoeDirt.modData.ContainsKey(ModDataKeys.ALTERNATIVE_TEXTURE_NAME))
+            if (hoeDirt != null && hoeDirt.modData.TryGetValue(ModDataKeys.ALTERNATIVE_TEXTURE_NAME, out string atTextureName))
             {
-                var textureModel = AlternativeTextures.textureManager.GetSpecificTextureModel(hoeDirt.modData[ModDataKeys.ALTERNATIVE_TEXTURE_NAME]);
+                var textureModel = AlternativeTextures.textureManager.GetSpecificTextureModel(atTextureName);
                 if (textureModel is null)
                 {
                     return true;
                 }
 
-                var textureVariation = Int32.Parse(hoeDirt.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
+                var textureVariation = AlternativeTextures.textureManager.ParseRenderVariation(hoeDirt.modData[ModDataKeys.ALTERNATIVE_TEXTURE_VARIATION]);
                 if (__instance.dead.Value || textureVariation == -1 || AlternativeTextures.modConfig.IsTextureVariationDisabled(textureModel.GetId(), textureVariation))
                 {
                     return true;

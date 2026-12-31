@@ -8,6 +8,7 @@ namespace AlternativeTextures.Framework.External.GenericModConfigMenu
     public class ModConfig
     {
         public bool OutputTextureDataToLog { get; set; }
+        public bool EnableOptimizedRenderResolution { get; set; } = true;
         public bool UseRandomTexturesWhenSpawningArtifactSpots { get; set; } = true;
         public bool UseRandomTexturesWhenPlacingFlooring { get; set; } = false;
         public bool UseRandomTexturesWhenPlacingFruitTree { get; set; } = true;
@@ -23,11 +24,15 @@ namespace AlternativeTextures.Framework.External.GenericModConfigMenu
 
         internal bool IsTextureVariationDisabled(string textureId, int variation)
         {
-            if (DisabledTextures.Any(t => t.TextureId.Equals(textureId, StringComparison.OrdinalIgnoreCase) && t.DisabledVariations.Contains(variation)))
-            {
-                return true;
-            }
+            if (!EnableOptimizedRenderResolution)
+                return DisabledTextures.Any(t => t.TextureId.Equals(textureId, StringComparison.OrdinalIgnoreCase) && t.DisabledVariations.Contains(variation));
 
+            // The public lists can be edited even outside GMCM; never memoize this decision.
+            foreach (var disabled in DisabledTextures)
+            {
+                if (disabled.TextureId.Equals(textureId, StringComparison.OrdinalIgnoreCase) && disabled.DisabledVariations.Contains(variation))
+                    return true;
+            }
             return false;
         }
 

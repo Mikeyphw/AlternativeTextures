@@ -26,7 +26,8 @@
   ],
   "fork_owned_prefixes": [
     "AlternativeTextures/Framework/Utilities/ContentPackPathIndex.cs",
-    "AlternativeTextures/Framework/Managers/OrderedTextureRegistry.cs"
+    "AlternativeTextures/Framework/Managers/OrderedTextureRegistry.cs",
+    "AlternativeTextures/Framework/Managers/RenderLookupCache.cs"
   ],
   "required_check": "AT required CI",
   "strategy": "normal merge then exact additive simple C# imports; refuse protected paths, unknown conflicts and unsafe changes"
