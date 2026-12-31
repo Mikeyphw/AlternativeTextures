@@ -16,6 +16,7 @@ namespace AlternativeTextures.Framework.Managers
         private IMonitor _monitor;
         private IModHelper _helper;
         private readonly OrderedTextureRegistry<AlternativeTextureModel> _registry;
+        private readonly RenderLookupCache<AlternativeTextureModel> _renderLookup;
         private List<string> _textureNames;
         private Dictionary<string, Texture2D> _tokenToTextures;
         private Dictionary<string, TokenModel> _tokenToModel;
@@ -27,6 +28,7 @@ namespace AlternativeTextures.Framework.Managers
             _monitor = monitor;
             _helper = helper;
             _registry = new OrderedTextureRegistry<AlternativeTextureModel>();
+            _renderLookup = new RenderLookupCache<AlternativeTextureModel>(_registry.Find);
             _textureNames = new List<string>();
             _tokenToTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
             _tokenToModel = new Dictionary<string, TokenModel>(StringComparer.OrdinalIgnoreCase);
@@ -43,6 +45,7 @@ namespace AlternativeTextures.Framework.Managers
         public void AddAlternativeTexture(AlternativeTextureModel model)
         {
             _registry.Add(model, model.GetId(), model.GetNameWithSeason(), model.IsUsingItemId());
+            _renderLookup.InvalidateModels();
 
             RegisterTokens(model);
         }
@@ -95,7 +98,16 @@ namespace AlternativeTextures.Framework.Managers
 
         public AlternativeTextureModel GetSpecificTextureModel(string textureId)
         {
-            return _registry.Find(textureId);
+            return AlternativeTextures.modConfig?.EnableOptimizedRenderResolution != false
+                ? _renderLookup.Resolve(textureId)
+                : _registry.Find(textureId);
+        }
+
+        internal int ParseRenderVariation(string raw)
+        {
+            return AlternativeTextures.modConfig?.EnableOptimizedRenderResolution != false
+                ? _renderLookup.ParseVariation(raw)
+                : Int32.Parse(raw);
         }
 
         public List<AlternativeTextureModel> GetAvailableTextureModels(string modelName, Season season)
