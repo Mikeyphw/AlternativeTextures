@@ -36,7 +36,7 @@ jobs:
       - name: Build candidate
         run: |
           version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("AlternativeTextures/AlternativeTextures.csproj").findtext(".//Version"))')
-          dotnet build AlternativeTextures/AlternativeTextures.csproj -c Release -p:GamePath="${{ github.workspace }}/.at-build-references" -p:GameModsPath="${{ runner.temp }}/at-mods" -p:EnableModDeploy=false -p:EnableModZip=false -p:PostBuildEvent= -p:Version="$version-at.4"
+          dotnet build AlternativeTextures/AlternativeTextures.csproj -c Release -p:GamePath="${{ github.workspace }}/.at-build-references" -p:GameModsPath="${{ runner.temp }}/at-mods" -p:EnableModDeploy=false -p:EnableModZip=false -p:PostBuildEvent= -p:Version="$version-at.5"
           python3 at-fork/package.py _releases
       - uses: actions/upload-artifact@v4
         with:

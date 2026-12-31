@@ -29,7 +29,8 @@
     "AlternativeTextures/Framework/Managers/OrderedTextureRegistry.cs",
     "AlternativeTextures/Framework/Managers/RenderLookupCache.cs",
     "AlternativeTextures/Framework/Utilities/TypedAnimationStore.cs",
-    "AlternativeTextures/Framework/Utilities/AnimationRuntime.cs"
+    "AlternativeTextures/Framework/Utilities/AnimationRuntime.cs",
+    "AlternativeTextures/Framework/Utilities/TextureLoadPlan.cs"
   ],
   "required_check": "AT required CI",
   "strategy": "normal merge then exact additive simple C# imports; refuse protected paths, unknown conflicts and unsafe changes"

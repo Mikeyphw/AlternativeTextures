@@ -220,8 +220,18 @@ namespace AlternativeTextures
                 if (textureManager.GetModelByToken(asset.Name) is TokenModel tokenModel && tokenModel is not null)
                 {
                     var originalTexture = tokenModel.AlternativeTexture.GetTexture(tokenModel.Variation);
-                    var clonedTexture = originalTexture.CreateSelectiveCopy(Game1.graphics.GraphicsDevice, new Rectangle(0, 0, originalTexture.Width, originalTexture.Height));
-                    e.LoadFrom(() => clonedTexture, AssetLoadPriority.Exclusive);
+                    if (modConfig?.EnableOptimizedTextureLoading != false)
+                    {
+                        // Copy only if this loader is selected, once per request. Never share
+                        // the mutable CP copy with another request or the underlying model.
+                        var copy = new Lazy<Texture2D>(() => originalTexture.CreateSelectiveCopy(Game1.graphics.GraphicsDevice, new Rectangle(0, 0, originalTexture.Width, originalTexture.Height)));
+                        e.LoadFrom(() => copy.Value, AssetLoadPriority.Exclusive);
+                    }
+                    else
+                    {
+                        var clonedTexture = originalTexture.CreateSelectiveCopy(Game1.graphics.GraphicsDevice, new Rectangle(0, 0, originalTexture.Width, originalTexture.Height));
+                        e.LoadFrom(() => clonedTexture, AssetLoadPriority.Exclusive);
+                    }
                 }
                 else if (toolManager.toolKeyToData.ContainsKey(asset.Name))
                 {
@@ -1071,6 +1081,9 @@ namespace AlternativeTextures
                         }
 
                         // Attempt to add an instance of each season
+                        var optimizedLoading = modConfig.EnableOptimizedTextureLoading;
+                        var loadScope = new TextureLoadScope();
+                        bool keywordsPrepared = false;
                         var seasons = baseModel.Seasons;
                         for (int s = 0; s < 4; s++)
                         {
@@ -1104,13 +1117,26 @@ namespace AlternativeTextures
                                     continue;
                                 }
 
-                                // Add the UniqueId to the top-level Keywords
-                                textureModel.Keywords.Add(contentPack.Manifest.UniqueID);
-
-                                // Add the top-level Keywords to any ManualVariations.Keywords
-                                foreach (var variation in textureModel.ManualVariations)
+                                if (!optimizedLoading || !keywordsPrepared)
                                 {
-                                    variation.Keywords.AddRange(textureModel.Keywords);
+                                    if (optimizedLoading)
+                                    {
+                                        TextureLoadPlan.AppendDistinct(textureModel.Keywords, new[] { contentPack.Manifest.UniqueID });
+                                        foreach (var variation in textureModel.ManualVariations)
+                                            TextureLoadPlan.AppendDistinct(variation.Keywords, textureModel.Keywords);
+                                    }
+                                    else
+                                    {
+                                        // Add the UniqueId to the top-level Keywords
+                                        textureModel.Keywords.Add(contentPack.Manifest.UniqueID);
+
+                                        // Add the top-level Keywords to any ManualVariations.Keywords
+                                        foreach (var variation in textureModel.ManualVariations)
+                                        {
+                                            variation.Keywords.AddRange(textureModel.Keywords);
+                                        }
+                                    }
+                                    keywordsPrepared = true;
                                 }
 
                                 // Set the season (if any)
@@ -1120,71 +1146,80 @@ namespace AlternativeTextures
                                 textureModel.ModelName = String.IsNullOrEmpty(textureModel.Season) ? String.Concat(textureModel.GetTextureType(), "_", textureModel.ItemName) : String.Concat(textureModel.GetTextureType(), "_", textureModel.ItemName, "_", textureModel.Season);
                                 textureModel.TextureId = String.Concat(textureModel.Owner, ".", textureModel.ModelName);
 
-                                // Verify we are given a texture and if so, track it
-                                if (singularFile is null)
+                                if (!optimizedLoading || !loadScope.IsPrepared)
                                 {
-                                    // No texture.png found, may be using split texture files (texture_1.png, texture_2.png, etc.)
-                                    // The indexed split filenames retain their real on-disk spelling and numeric order.
+                                    // Verify we are given a texture and if so, track it
+                                    if (singularFile is null)
+                                    {
+                                        // No texture.png found, may be using split texture files (texture_1.png, texture_2.png, etc.)
+                                        // The indexed split filenames retain their real on-disk spelling and numeric order.
 
-                                    if (textureFilePaths.Count() == 0)
-                                    {
-                                        Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: No associated texture.png or split textures (texture_1.png, texture_2.png, etc.) given. See the log for additional details.", LogLevel.Warn);
-                                        Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: No associated texture.png or split textures (texture_1.png, texture_2.png, etc.) found in the following path: {textureFolder.FullName}", LogLevel.Trace);
-                                        continue;
-                                    }
-                                    else if (textureModel.IsDecoration())
-                                    {
-                                        Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: Split textures (texture_1.png, texture_2.png, etc.) are not allowed for Decoration types (wallpapers / floors). See the log for additional details.", LogLevel.Warn);
-                                        Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: Split textures (texture_1.png, texture_2.png, etc.) are not allowed for Decoration types (wallpapers / floors). Located in the following path: {textureFolder.FullName}", LogLevel.Trace);
-                                        continue;
-                                    }
-
-                                    if (textureModel.GetVariations() < textureFilePaths.Count())
-                                    {
-                                        Monitor.Log($"Warning for alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: There are less variations specified in texture.json than split textures files. See the log for additional details.", LogLevel.Warn);
-                                        Monitor.Log($"Warning for alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: There are less variations specified in texture.json than split textures files found in the following path: {textureFolder.FullName}", LogLevel.Trace);
-                                    }
-                                    else if (textureModel.IsManualVariationsValid() is false)
-                                    {
-                                        Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: ManualVariations is used but does not start with ID == 0 (the propery should be zero-indexed). See the log for additional details.", LogLevel.Warn);
-                                        Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: ManualVariations is used but does not start with ID == 0 (the propery should be zero-indexed). Adjust the ID order so that it starts with ID = 0. Located in the following path: {textureFolder.FullName}", LogLevel.Trace);
-                                        continue;
-                                    }
-
-                                    // Load in the first texture_#.png to get its dimensions for creating stitchedTexture
-                                    if (!StitchTexturesToModel(textureModel, contentPack, relativeFolder, textureFilePaths.Take(textureModel.GetVariations())))
-                                    {
-                                        continue;
-                                    }
-
-                                    textureModel.TileSheetPath = contentPack.ModContent.GetInternalAssetName(Path.Combine(relativeFolder, textureFilePaths.First())).Name;
-                                }
-                                else
-                                {
-                                    // Load in the single vertical texture
-                                    textureModel.TileSheetPath = contentPack.ModContent.GetInternalAssetName(Path.Combine(relativeFolder, singularFile.Name)).Name;
-                                    Texture2D singularTexture = contentPack.ModContent.Load<Texture2D>(textureModel.TileSheetPath);
-                                    if (singularTexture.Height >= AlternativeTextureModel.MAX_TEXTURE_HEIGHT)
-                                    {
-                                        Monitor.Log($"Unable to add alternative texture for {textureModel.Owner}: The texture {textureModel.TextureId} has a height larger than 16384!\nPlease split it into individual textures (e.g. texture_0.png, texture_1.png, etc.) to resolve this issue. See the log for additional details.", LogLevel.Warn);
-                                        Monitor.Log($"Unable to add alternative texture for {textureModel.Owner}: The texture {textureModel.TextureId} has a height larger than 16384!\nPlease split it into individual textures (e.g. texture_0.png, texture_1.png, etc.) to resolve this issue. Located in the following path: {textureFolder.FullName}", LogLevel.Trace);
-                                        continue;
-                                    }
-                                    else if (textureModel.IsDecoration())
-                                    {
-                                        if (singularTexture.Width < 256)
+                                        if (textureFilePaths.Count() == 0)
                                         {
-                                            Monitor.Log($"Unable to add alternative texture for {textureModel.ItemName} from {contentPack.Manifest.Name}: The required image width is 256 for Decoration types (wallpapers / floors). Please correct the image's width manually. See the log for additional details.", LogLevel.Warn);
-                                            Monitor.Log($"Unable to add alternative texture for {textureModel.ItemName} from {contentPack.Manifest.Name}: The required image width is 256 for Decoration types (wallpapers / floors). Please correct the image's width manually at the following path: {textureFolder.FullName}", LogLevel.Trace);
+                                            Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: No associated texture.png or split textures (texture_1.png, texture_2.png, etc.) given. See the log for additional details.", LogLevel.Warn);
+                                            Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: No associated texture.png or split textures (texture_1.png, texture_2.png, etc.) found in the following path: {textureFolder.FullName}", LogLevel.Trace);
+                                            continue;
+                                        }
+                                        else if (textureModel.IsDecoration())
+                                        {
+                                            Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: Split textures (texture_1.png, texture_2.png, etc.) are not allowed for Decoration types (wallpapers / floors). See the log for additional details.", LogLevel.Warn);
+                                            Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: Split textures (texture_1.png, texture_2.png, etc.) are not allowed for Decoration types (wallpapers / floors). Located in the following path: {textureFolder.FullName}", LogLevel.Trace);
                                             continue;
                                         }
 
-                                        textureModel.Textures[0] = singularTexture;
+                                        if (textureModel.GetVariations() < textureFilePaths.Count())
+                                        {
+                                            Monitor.Log($"Warning for alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: There are less variations specified in texture.json than split textures files. See the log for additional details.", LogLevel.Warn);
+                                            Monitor.Log($"Warning for alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: There are less variations specified in texture.json than split textures files found in the following path: {textureFolder.FullName}", LogLevel.Trace);
+                                        }
+                                        else if (textureModel.IsManualVariationsValid() is false)
+                                        {
+                                            Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: ManualVariations is used but does not start with ID == 0 (the propery should be zero-indexed). See the log for additional details.", LogLevel.Warn);
+                                            Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: ManualVariations is used but does not start with ID == 0 (the propery should be zero-indexed). Adjust the ID order so that it starts with ID = 0. Located in the following path: {textureFolder.FullName}", LogLevel.Trace);
+                                            continue;
+                                        }
+
+                                        // Load in the first texture_#.png to get its dimensions for creating stitchedTexture
+                                        if (!StitchTexturesToModel(textureModel, contentPack, relativeFolder, textureFilePaths.Take(textureModel.GetVariations())))
+                                        {
+                                            continue;
+                                        }
+
+                                        textureModel.TileSheetPath = contentPack.ModContent.GetInternalAssetName(Path.Combine(relativeFolder, textureFilePaths.First())).Name;
                                     }
-                                    else if (!SplitVerticalTexturesToModel(textureModel, contentPack.Manifest.Name, singularTexture))
+                                    else
                                     {
-                                        continue;
+                                        // Load in the single vertical texture
+                                        textureModel.TileSheetPath = contentPack.ModContent.GetInternalAssetName(Path.Combine(relativeFolder, singularFile.Name)).Name;
+                                        Texture2D singularTexture = contentPack.ModContent.Load<Texture2D>(textureModel.TileSheetPath);
+                                        if (singularTexture.Height >= AlternativeTextureModel.MAX_TEXTURE_HEIGHT)
+                                        {
+                                            Monitor.Log($"Unable to add alternative texture for {textureModel.Owner}: The texture {textureModel.TextureId} has a height larger than 16384!\nPlease split it into individual textures (e.g. texture_0.png, texture_1.png, etc.) to resolve this issue. See the log for additional details.", LogLevel.Warn);
+                                            Monitor.Log($"Unable to add alternative texture for {textureModel.Owner}: The texture {textureModel.TextureId} has a height larger than 16384!\nPlease split it into individual textures (e.g. texture_0.png, texture_1.png, etc.) to resolve this issue. Located in the following path: {textureFolder.FullName}", LogLevel.Trace);
+                                            continue;
+                                        }
+                                        else if (textureModel.IsDecoration())
+                                        {
+                                            if (singularTexture.Width < 256)
+                                            {
+                                                Monitor.Log($"Unable to add alternative texture for {textureModel.ItemName} from {contentPack.Manifest.Name}: The required image width is 256 for Decoration types (wallpapers / floors). Please correct the image's width manually. See the log for additional details.", LogLevel.Warn);
+                                                Monitor.Log($"Unable to add alternative texture for {textureModel.ItemName} from {contentPack.Manifest.Name}: The required image width is 256 for Decoration types (wallpapers / floors). Please correct the image's width manually at the following path: {textureFolder.FullName}", LogLevel.Trace);
+                                                continue;
+                                            }
+
+                                            textureModel.Textures[0] = singularTexture;
+                                        }
+                                        else if (!SplitVerticalTexturesToModel(textureModel, contentPack.Manifest.Name, singularTexture))
+                                        {
+                                            continue;
+                                        }
                                     }
+                                    loadScope.Complete(textureModel.TileSheetPath);
+                                }
+                                else
+                                {
+                                    // ShallowCopy shares the texture dictionary; only the scalar path needs copying.
+                                    textureModel.TileSheetPath = loadScope.TileSheetPath;
                                 }
 
                                 // Track the texture model
@@ -1217,6 +1252,9 @@ namespace AlternativeTextures
 
         internal bool SplitVerticalTexturesToModel(AlternativeTextureModel textureModel, string contentPackName, Texture2D verticalTexture)
         {
+            if (modConfig?.EnableOptimizedTextureLoading != false)
+                return SplitVerticalTexturesOptimized(textureModel, contentPackName, verticalTexture);
+
             try
             {
                 for (int v = 0; v < textureModel.GetVariations(); v++)
@@ -1251,8 +1289,80 @@ namespace AlternativeTextures
             return true;
         }
 
+        // Only newly created slices are owned here. Never dispose source or published textures:
+        // SMAPI, Content Patcher, other aliases and API callers can still hold references.
+        private bool SplitVerticalTexturesOptimized(AlternativeTextureModel model, string packName, Texture2D source)
+        {
+            try
+            {
+                int variations = model.GetVariations();
+                if (variations <= 0)
+                    return true; // Native loop is empty.
+
+                if (!TextureLoadPlan.TryCreate(source.Width, model.TextureHeight, source.Height, variations, out var plan))
+                {
+                    Monitor.Log($"Unable to add alternative texture for item {model.ItemName} from {packName}: Invalid texture dimensions or variation count.", LogLevel.Warn);
+                    return false;
+                }
+
+                int batch = source.Format == SurfaceFormat.Color ? plan.BatchSlices : 1;
+                List<Texture2D> slices;
+                try
+                {
+                    slices = ReadVerticalSlices(source, plan, batch);
+                }
+                catch (Exception) when (batch > 1)
+                {
+                    // Some graphics backends reject larger region transfers. Retry the
+                    // same transaction one slice at a time after cleaning up the first attempt.
+                    slices = ReadVerticalSlices(source, plan, 1);
+                }
+
+                for (int v = 0; v < slices.Count; v++)
+                    model.Textures[v] = slices[v];
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Monitor.Log($"Unable to add alternative texture for item {model.ItemName} from {packName}: Unhandled framework error: {exception}", LogLevel.Warn);
+                return false;
+            }
+        }
+
+        private static List<Texture2D> ReadVerticalSlices(Texture2D source, TextureLoadPlan plan, int batch)
+        {
+            return plan.Materialize<Color, Texture2D>(batch,
+                (y, height, pixels, count) => source.GetData(0, new Rectangle(0, y, plan.Width, height), pixels, 0, count),
+                () => new Texture2D(Game1.graphics.GraphicsDevice, plan.Width, plan.SliceHeight),
+                (texture, pixels, offset, count) => texture.SetData(0, null, pixels, offset, count),
+                texture => texture.Dispose());
+        }
+
         private bool StitchTexturesToModel(AlternativeTextureModel textureModel, IContentPack contentPack, string rootPath, IEnumerable<string> textureFilePaths)
         {
+            if (modConfig?.EnableOptimizedTextureLoading != false)
+            {
+                try
+                {
+                    var files = textureFilePaths.ToArray();
+                    if (files.Length == 0)
+                        return false;
+                    int count = textureModel.GetVariations() == 1 ? 1 : files.Length;
+                    var staged = new Texture2D[count];
+                    for (int v = 0; v < count; v++)
+                        staged[v] = contentPack.ModContent.Load<Texture2D>(Path.Combine(rootPath, files[v]));
+                    // These are borrowed SMAPI assets; never dispose on failure.
+                    for (int v = 0; v < count; v++)
+                        textureModel.Textures[v] = staged[v];
+                    return true;
+                }
+                catch (Exception exception)
+                {
+                    Monitor.Log($"Unable to add alternative texture for item {textureModel.ItemName} from {contentPack.Manifest.Name}: Unhandled framework error: {exception}", LogLevel.Warn);
+                    return false;
+                }
+            }
+
             Texture2D baseTexture = contentPack.ModContent.Load<Texture2D>(Path.Combine(rootPath, textureFilePaths.First()));
 
             // If there is only one split texture file, skip the rest of the logic to avoid issues
