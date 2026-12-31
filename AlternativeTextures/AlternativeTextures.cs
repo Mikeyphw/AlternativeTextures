@@ -993,7 +993,8 @@ namespace AlternativeTextures
                 Stopwatch individualLoadingStopwatch = Stopwatch.StartNew();
                 try
                 {
-                    var textureFolders = new DirectoryInfo(Path.Combine(contentPack.DirectoryPath, "Textures")).GetDirectories("*", SearchOption.AllDirectories);
+                    var textureRoot = ContentPackPathIndex.FindTextureRoot(contentPack.DirectoryPath);
+                    var textureFolders = textureRoot.GetDirectories("*", SearchOption.AllDirectories);
                     if (textureFolders.Count() == 0)
                     {
                         Monitor.Log($"No sub-folders found under Textures for the content pack {contentPack.Manifest.Name}!", LogLevel.Warn);
@@ -1003,7 +1004,9 @@ namespace AlternativeTextures
                     // Load in the alternative textures
                     foreach (var textureFolder in textureFolders)
                     {
-                        if (!File.Exists(Path.Combine(textureFolder.FullName, "texture.json")))
+                        var pathIndex = new ContentPackPathIndex(textureFolder);
+                        var modelFile = pathIndex.FindFile("texture.json");
+                        if (modelFile is null)
                         {
                             if (textureFolder.GetDirectories().Count() == 0)
                             {
@@ -1013,8 +1016,10 @@ namespace AlternativeTextures
                             continue;
                         }
 
-                        var parentFolderName = textureFolder.Parent.FullName.Replace(contentPack.DirectoryPath + Path.DirectorySeparatorChar, String.Empty);
-                        var modelPath = Path.Combine(parentFolderName, textureFolder.Name, "texture.json");
+                        var relativeFolder = Path.GetRelativePath(contentPack.DirectoryPath, textureFolder.FullName);
+                        var modelPath = Path.Combine(relativeFolder, modelFile.Name);
+                        var singularFile = pathIndex.FindFile("texture.png");
+                        var textureFilePaths = singularFile is null ? pathIndex.GetSplitTextureNames() : Array.Empty<string>();
 
                         var baseModel = contentPack.ReadJsonFile<AlternativeTextureModel>(modelPath);
                         baseModel.Owner = contentPack.Manifest.UniqueID;
@@ -1109,13 +1114,10 @@ namespace AlternativeTextures
                                 textureModel.TextureId = String.Concat(textureModel.Owner, ".", textureModel.ModelName);
 
                                 // Verify we are given a texture and if so, track it
-                                if (!File.Exists(Path.Combine(textureFolder.FullName, "texture.png")))
+                                if (singularFile is null)
                                 {
                                     // No texture.png found, may be using split texture files (texture_1.png, texture_2.png, etc.)
-                                    var textureFilePaths = Directory.GetFiles(textureFolder.FullName, "texture_*.png")
-                                        .Select(t => Path.GetFileName(t))
-                                        .Where(t => t.Any(char.IsDigit))
-                                        .OrderBy(t => Int32.Parse(Regex.Match(t, @"\d+").Value));
+                                    // The indexed split filenames retain their real on-disk spelling and numeric order.
 
                                     if (textureFilePaths.Count() == 0)
                                     {
@@ -1143,17 +1145,17 @@ namespace AlternativeTextures
                                     }
 
                                     // Load in the first texture_#.png to get its dimensions for creating stitchedTexture
-                                    if (!StitchTexturesToModel(textureModel, contentPack, Path.Combine(parentFolderName, textureFolder.Name), textureFilePaths.Take(textureModel.GetVariations())))
+                                    if (!StitchTexturesToModel(textureModel, contentPack, relativeFolder, textureFilePaths.Take(textureModel.GetVariations())))
                                     {
                                         continue;
                                     }
 
-                                    textureModel.TileSheetPath = contentPack.ModContent.GetInternalAssetName(Path.Combine(parentFolderName, textureFolder.Name, textureFilePaths.First())).Name;
+                                    textureModel.TileSheetPath = contentPack.ModContent.GetInternalAssetName(Path.Combine(relativeFolder, textureFilePaths.First())).Name;
                                 }
                                 else
                                 {
                                     // Load in the single vertical texture
-                                    textureModel.TileSheetPath = contentPack.ModContent.GetInternalAssetName(Path.Combine(parentFolderName, textureFolder.Name, "texture.png")).Name;
+                                    textureModel.TileSheetPath = contentPack.ModContent.GetInternalAssetName(Path.Combine(relativeFolder, singularFile.Name)).Name;
                                     Texture2D singularTexture = contentPack.ModContent.Load<Texture2D>(textureModel.TileSheetPath);
                                     if (singularTexture.Height >= AlternativeTextureModel.MAX_TEXTURE_HEIGHT)
                                     {

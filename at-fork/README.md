@@ -1,0 +1,21 @@
+# Alternative Textures fork — AT-F00 / AT-F01
+
+Baseline: Floogen/AlternativeTextures stable 306ee989e07e1de3346b47faed46b33d65eebd17 (8.1.1); main and upstream-mirror seeded at the same commit. Original license, UniqueID PeacefulEnd.AlternativeTextures, API and content pack layout retained.
+
+## Operator setup
+
+After the initial PR passes AT required CI, establish strict main branch protection with administrator enforcement, force pushes/deletion prohibited. Keep merge commits and auto-merge enabled. Use a repository-scoped AT_SYNC_TOKEN (Contents and Pull requests read/write, Administration read). STARDEW_BUILD_REFERENCES_READ_TOKEN must be read-only for the reference repository; it is accessed only in main-only private qualification. The initial provenance pins the source commit; subsequent sync receipts record tree and merge parents.
+
+## Synchronization
+
+Scheduled every six hours from stable; workflow_dispatch defaults to rehearsal. Set develop=true for read-only development branch rehearsal or publish=true for stable synchronization. Normal non-overlapping Git merges and narrowly safe additive C# imports are supported. Unknown conflict, changed protected path (including workflow and fork-owned helpers), changed source identity, unverified main protection or unexpected ancestry refuses publication. A sync branch/PR never writes main directly. A human must review protected/shared algorithm conflicts; no blanket ours/theirs. Keep the branch head and CI current before merge.
+
+## AT-F01
+
+Discover real-case texture root, metadata and texture paths on case-sensitive and case-insensitive filesystems; index files once per model folder per load (not per seasonal/collective alias), sort split PNGs by numeric suffix as before (with deterministic ties). Ambiguous same-name case collisions raise a clear error and the existing pack-level exception boundary handles them. No files are renamed; reload rebuilds the index. Actual SMAPI content loads receive discovered relative paths.
+
+Portable C# tests exercise mixed-case root/JSON/PNG paths, numeric split ordering, missing files, reload snapshot refresh and case collisions on case-sensitive filesystems. Python policy regressions cover conservative conflict handling. Public Linux/Windows CI builds against pinned public reference assemblies; private main-only build uses checksum-verified pinned game references and uploads no reference artifacts. Device qualification remains required.
+
+## Candidate packaging
+
+After public and trusted private CI pass on the exact main commit, dispatch AT release candidate. It builds against public references, packages only the AT DLL and required source assets/translations/manifest, gives the candidate fork update identity, and records ZIP SHA-256. This does not publish a release automatically. No private game assemblies are bundled.

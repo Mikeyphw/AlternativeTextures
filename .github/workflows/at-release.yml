@@ -1,0 +1,47 @@
+name: AT release candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    if: github.repository == 'Mikeyphw/AlternativeTextures' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require public and private qualification for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in at-ci.yml at-private-qualification.yml; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&status=success&per_page=10" --jq '.total_count')
+            test "$count" -gt 0
+          done
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: StardewModders/mod-reference-assemblies
+          ref: 0141355fecb8536715ecff22f99374b5e632cbed
+          path: .at-build-references
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - run: python3 -m unittest discover -s at-fork -p 'test_*.py'
+      - run: dotnet run --project at-fork/PathTests/PathTests.csproj -c Release
+      - name: Build candidate
+        run: |
+          version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("AlternativeTextures/AlternativeTextures.csproj").findtext(".//Version"))')
+          dotnet build AlternativeTextures/AlternativeTextures.csproj -c Release -p:GamePath="${{ github.workspace }}/.at-build-references" -p:GameModsPath="${{ runner.temp }}/at-mods" -p:EnableModDeploy=false -p:EnableModZip=false -p:PostBuildEvent= -p:Version="$version-at.1"
+          python3 at-fork/package.py _releases
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlternativeTextures-release-candidate
+          path: |
+            _releases/*.zip
+            _releases/at-receipt.json
+          if-no-files-found: error

@@ -1,0 +1,46 @@
+name: AT qualification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: at-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  managed:
+    name: AT managed (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: StardewModders/mod-reference-assemblies
+          ref: 0141355fecb8536715ecff22f99374b5e632cbed
+          path: .at-build-references
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - run: python -m unittest discover -s at-fork -p "test_*.py"
+      - run: dotnet run --project at-fork/PathTests/PathTests.csproj -c Release
+      - run: dotnet build AlternativeTextures/AlternativeTextures.csproj -c Release -p:GamePath="${{ github.workspace }}/.at-build-references" -p:GameModsPath="${{ github.workspace }}/.at-build-references/Mods" -p:EnableModDeploy=false -p:EnableModZip=false -p:PostBuildEvent=
+  gate:
+    name: AT required CI
+    if: always()
+    needs: [managed]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULT: ${{ needs.managed.result }}
+        run: test "$RESULT" = success

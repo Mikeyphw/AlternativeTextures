@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "protected_prefixes": [
+    ".github/",
+    "at-fork/"
+  ],
+  "protected_names": [
+    ".gitattributes",
+    ".gitmodules",
+    ".gitignore",
+    "Directory.Build.props",
+    "Directory.Packages.props",
+    "global.json",
+    "NuGet.Config"
+  ],
+  "protected_suffixes": [
+    ".csproj",
+    ".props",
+    ".targets",
+    ".sln",
+    ".slnx",
+    ".yml",
+    ".yaml",
+    ".gitattributes",
+    ".gitmodules"
+  ],
+  "fork_owned_prefixes": [
+    "AlternativeTextures/Framework/Utilities/ContentPackPathIndex.cs"
+  ],
+  "required_check": "AT required CI",
+  "strategy": "normal merge then exact additive simple C# imports; refuse protected paths, unknown conflicts and unsafe changes"
+}
