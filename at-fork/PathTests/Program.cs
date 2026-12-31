@@ -19,6 +19,7 @@ internal static class Program
 
     public static void Main()
     {
+        RegistryTests.Run();
         string root = Path.Combine(Path.GetTempPath(), "at-path-tests-" + Guid.NewGuid());
         try
         {
