@@ -12,5 +12,6 @@
     <Compile Include="../../AlternativeTextures/Framework/Utilities/TypedAnimationStore.cs" Link="TypedAnimationStore.cs" />
     <Compile Include="../../AlternativeTextures/Framework/Models/AnimationModel.cs" Link="AnimationModel.cs" />
     <Compile Include="../../AlternativeTextures/Framework/Enums/FrameType.cs" Link="FrameType.cs" />
+    <Compile Include="../../AlternativeTextures/Framework/Utilities/TextureLoadPlan.cs" Link="TextureLoadPlan.cs" />
   </ItemGroup>
 </Project>
